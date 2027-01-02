@@ -94,7 +94,7 @@ export function getBaseUrl() {
 export async function apiRequest(endpoint, options = {}) {
   const baseUrl = getBaseUrl();
   const url = `${baseUrl}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
-  const { timeoutMs = 12000, ...requestOptions } = options;
+  const { timeoutMs = 45000, ...requestOptions } = options;
   const isFormData =
     typeof FormData !== 'undefined' && requestOptions.body instanceof FormData;
 
