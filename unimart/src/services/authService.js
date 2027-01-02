@@ -112,6 +112,36 @@ const authService = {
   },
 
   /**
+   * Complete a Google Sign-In session returned from the HTTPS OAuth callback
+   * @param {{ token: string, isNewUser?: boolean }} payload
+   */
+  async completeGoogleSession({ token, isNewUser = false }) {
+    if (!token) {
+      throw new Error('No authentication token received from Google Sign-In.');
+    }
+
+    await saveToken(token);
+    const response = await apiRequest('/auth/me', { method: 'GET' });
+    const user = response?.data?.user || null;
+
+    if (user) {
+      await saveUser(user);
+      const resolvedBadge =
+        user.role === 'PROVIDER'
+          ? user.providerProfile?.providerType || 'STUDENT_PROVIDER'
+          : user.userProfile?.userType === 'EXTERNAL'
+            ? 'EXTERNAL_PROVIDER'
+            : 'STUDENT';
+      await setProfileCompleted(Boolean(user.userProfile?.isCompleted), resolvedBadge);
+    }
+
+    await setHasAccount(true);
+    await setOnboardingCompleted();
+
+    return { token, user, isNewUser: Boolean(isNewUser) };
+  },
+
+  /**
    * Send a 6-digit registration verification OTP to email
    * @param {string} email
    */

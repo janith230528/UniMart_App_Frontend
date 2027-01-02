@@ -806,22 +806,20 @@ export default function RegisterScreen({ navigation } = {}) {
 
                 <GoogleSignInButton
                   label="Sign up with Google"
+                  role={userType === 'provider' ? 'PROVIDER' : 'USER'}
+                  providerType={
+                    userType === 'provider'
+                      ? providerType.toLowerCase().includes('student')
+                        ? 'STUDENT_PROVIDER'
+                        : 'EXTERNAL_PROVIDER'
+                      : null
+                  }
                   loading={loading}
-                  onSuccess={async (idToken) => {
+                  onSuccess={async ({ token, isNewUser }) => {
                     setErrorMessage('');
                     setLoading(true);
                     try {
-                      const isProvider = userType === 'provider';
-                      const isStudentProv = providerType.toLowerCase().includes('student');
-                      await authService.googleLogin({
-                        idToken,
-                        role: isProvider ? 'PROVIDER' : 'USER',
-                        providerType: isProvider
-                          ? isStudentProv
-                            ? 'STUDENT_PROVIDER'
-                            : 'EXTERNAL_PROVIDER'
-                          : null,
-                      });
+                      await authService.completeGoogleSession({ token, isNewUser });
                       router.replace('/edit-profile');
                     } catch (err) {
                       setErrorMessage(err?.message || 'Google sign-up failed. Please try again.');

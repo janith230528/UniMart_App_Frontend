@@ -1,46 +1,71 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
-import * as Google from 'expo-auth-session/providers/google';
+import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
+import { getBaseUrl } from '@/services/api';
 
 WebBrowser.maybeCompleteAuthSession();
 
-const GOOGLE_WEB_CLIENT_ID =
-  process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
-  '837822286882-6f9iga9p6n7ce1qr76ktiq8efm4jgqs0.apps.googleusercontent.com';
-
 export default function GoogleSignInButton({
   label = 'Continue with Google',
+  role = 'USER',
+  providerType = null,
   disabled = false,
   loading = false,
   onSuccess,
   onError,
 }) {
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    clientId: GOOGLE_WEB_CLIENT_ID,
-    webClientId: GOOGLE_WEB_CLIENT_ID,
-  });
+  const [authInProgress, setAuthInProgress] = useState(false);
 
-  const handledTokenRef = useRef(null);
+  const handlePress = async () => {
+    if (disabled || loading || authInProgress) return;
+    setAuthInProgress(true);
 
-  useEffect(() => {
-    if (!response) return;
-
-    if (response.type === 'success') {
-      const idToken = response.params?.id_token;
-      if (idToken && handledTokenRef.current !== idToken) {
-        handledTokenRef.current = idToken;
-        onSuccess?.(idToken);
-      } else if (!idToken) {
-        onError?.('Google did not return an ID token. Please try again.');
+    try {
+      const returnUrl = Linking.createURL('auth-callback');
+      const baseUrl = getBaseUrl().replace(/\/+$/, '');
+      const params = new URLSearchParams({
+        redirect_uri: returnUrl,
+        role: role || 'USER',
+      });
+      if (providerType) {
+        params.append('providerType', providerType);
       }
-    } else if (response.type === 'error') {
-      onError?.(response.error?.message || 'Google sign-in failed. Please try again.');
-    }
-  }, [response, onSuccess, onError]);
 
-  const isDisabled = disabled || loading || !request;
+      const startUrl = `${baseUrl}/auth/google/start?${params.toString()}`;
+      const result = await WebBrowser.openAuthSessionAsync(startUrl, returnUrl);
+
+      if (result.type === 'success' && result.url) {
+        const parsed = Linking.parse(result.url);
+        const query = parsed?.queryParams || {};
+
+        if (query.error) {
+          onError?.(String(query.error));
+          return;
+        }
+        if (query.token) {
+          onSuccess?.({
+            token: String(query.token),
+            isNewUser: query.isNewUser === '1' || query.isNewUser === 'true',
+          });
+          return;
+        }
+        onError?.('Google Sign-In did not return a session token. Please try again.');
+      } else if (result.type === 'cancel' || result.type === 'dismiss') {
+        // User closed the browser sheet; no error banner needed
+      } else {
+        onError?.('Google Sign-In could not be completed. Please try again.');
+      }
+    } catch (err) {
+      onError?.(err?.message || 'Google Sign-In failed. Please try again.');
+    } finally {
+      setAuthInProgress(false);
+    }
+  };
+
+  const busy = loading || authInProgress;
+  const isDisabled = disabled || busy;
 
   return (
     <View style={styles.wrapper}>
@@ -52,13 +77,13 @@ export default function GoogleSignInButton({
 
       <TouchableOpacity
         style={[styles.googleBtn, isDisabled && styles.googleBtnDisabled]}
-        onPress={() => promptAsync()}
+        onPress={handlePress}
         disabled={isDisabled}
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
-        {loading ? (
+        {busy ? (
           <ActivityIndicator size="small" color="#0F172A" />
         ) : (
           <>
