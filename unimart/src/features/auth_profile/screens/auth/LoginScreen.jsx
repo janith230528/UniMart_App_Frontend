@@ -293,11 +293,11 @@ export default function LoginScreen({ navigation } = {}) {
             <GoogleSignInButton
               label="Continue with Google"
               loading={loading}
-              onSuccess={async (idToken) => {
+              onSuccess={async ({ token, isNewUser }) => {
                 setErrorMessage('');
                 setLoading(true);
                 try {
-                  const { isNewUser } = await authService.googleLogin({ idToken });
+                  await authService.completeGoogleSession({ token, isNewUser });
                   if (isNewUser) {
                     router.replace('/edit-profile');
                   } else {
