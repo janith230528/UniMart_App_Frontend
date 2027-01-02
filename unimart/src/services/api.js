@@ -1,17 +1,7 @@
-import { Platform } from 'react-native';
-import Constants from 'expo-constants';
 import { getToken } from './storage';
 import { warmResponseImages } from './photoCache';
 
-/**
- * Backend Port
- */
-export const BACKEND_PORT = '5000';
-
-/**
- * Fallback IP in case auto-detection cannot resolve the host
- */
-export const BACKEND_IP = '192.168.1.111';
+const DEFAULT_API_URL = 'https://unimart-backend-8ubb.onrender.com/api';
 
 let customBaseUrl = null;
 
@@ -19,71 +9,13 @@ export function setCustomBaseUrl(url) {
   customBaseUrl = url;
 }
 
-/**
- * Automatically detects the host machine's IP address from Expo Metro bundler.
- * In development / Expo Go, the phone connects to Metro at <PC_IP>:8081.
- * Extracting that IP ensures EVERY team member automatically connects to their own
- * backend without hardcoding or conflicting with each other's networks.
- */
-export function getHostIp() {
-  // 1. Explicit environment variable override if provided
-  if (process.env.EXPO_PUBLIC_BACKEND_IP) {
-    return process.env.EXPO_PUBLIC_BACKEND_IP;
-  }
-
-  // 2. Modern Expo Config (hostUri e.g. "172.20.10.3:8081" or "192.168.1.111:8081")
-  const hostUri =
-    Constants.expoConfig?.hostUri ||
-    Constants.manifest2?.extra?.expoGo?.debuggerHost ||
-    Constants.manifest2?.extra?.expoClient?.hostUri ||
-    Constants.manifest?.debuggerHost;
-
-  if (hostUri) {
-    const ip = hostUri.split(':')[0];
-    if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
-      return ip;
-    }
-  }
-
-  // 3. Expo Linking URI / Experience URL fallback (e.g. "exp://172.20.10.3:8081")
-  const linkingUri = Constants.linkingUri || Constants.experienceUrl;
-  if (linkingUri && linkingUri.includes('://')) {
-    const raw = linkingUri.split('://')[1];
-    const ip = raw?.split(':')[0]?.split('/')[0];
-    if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
-      return ip;
-    }
-  }
-
-  return null;
-}
-
 export function getBaseUrl() {
-  if (customBaseUrl) {
-    return customBaseUrl;
-  }
+  const url = customBaseUrl || process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (url) return url.replace(/\/+$/, '');
 
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
-  }
-
-  if (Platform.OS === 'web') {
-    return `http://localhost:${BACKEND_PORT}/api`;
-  }
-
-  // Auto-detect the host machine's IP (works dynamically for every teammate!)
-  const detectedIp = getHostIp();
-  if (detectedIp) {
-    return `http://${detectedIp}:${BACKEND_PORT}/api`;
-  }
-
-  if (Platform.OS === 'android') {
-    // Android emulator alias for host machine
-    return `http://10.0.2.2:${BACKEND_PORT}/api`;
-  }
-
-  // Fallback
-  return `http://${BACKEND_IP}:${BACKEND_PORT}/api`;
+  // Local development requires an explicit host. Metro may use a tunnel.
+  const ip = process.env.EXPO_PUBLIC_BACKEND_IP?.trim();
+  return ip ? 'http://' + ip + ':5000/api' : DEFAULT_API_URL;
 }
 
 /**
